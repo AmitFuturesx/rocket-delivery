@@ -370,13 +370,8 @@ button, input, textarea, select {
   font-weight: 600;
   opacity: 0.82;
 }
-/* Above 560px it reads as one sentence with a middot, which is how the brief
-   writes it; the separator is generated so the markup holds no stray glyph. */
-@media (min-width: 561px) {
-  .btn__duo { flex-direction: row; align-items: center; gap: 0.45em; }
-  .btn__tail { font-size: 0.86em; }
-  .btn__tail::before { content: '· '; opacity: 0.55; }
-}
+/* Two lines at every width, no separator: the promise sits under the verb
+   (Amit, 2026-12-01: no middot in client copy, generated or written). */
 
 .btn--block { inline-size: 100%; }
 
@@ -4521,3 +4516,14 @@ body.is-locked { overflow: hidden; }
 
 /* /business eyebrow: plain text, no rule before it */
 .bz .lp-eyebrow::before { display: none; }
+
+/* ===================== CALCULATOR SWITCH (tools/flags.mjs) ============== */
+/* Off: the section leaves the page but its code stays, ready to come back. */
+html[data-calc="off"] #calculator { display: none !important; }
+/* Arriving from /#calculator: one short pulse on the hero's WhatsApp button. */
+.hero__cta .btn--primary.is-called { animation: ctaCall 0.75s cubic-bezier(0.2, 0.8, 0.3, 1) 3; }
+@keyframes ctaCall {
+  0%   { box-shadow: 0 0 0 0 rgba(240, 72, 0, 0.55), 0 8px 22px rgba(240, 72, 0, 0.3); scale: 1; }
+  40%  { scale: 1.04; }
+  100% { box-shadow: 0 0 0 16px rgba(240, 72, 0, 0), 0 8px 22px rgba(240, 72, 0, 0.3); scale: 1; }
+}

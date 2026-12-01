@@ -219,6 +219,27 @@
   };
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* -- Calculator switched off (tools/flags.mjs sets data-calc="off") ---------
+     The Google ad lands on /#calculator. With the section hidden, that address
+     and any old link to it lead to the hero instead, and the WhatsApp button
+     there gives one short pulse so the eye lands on it. The hash is dropped,
+     the query is kept: track.js has already read gclid/utm from it. */
+  (function () {
+    if (document.documentElement.getAttribute('data-calc') !== 'off') return;
+    function toHero() {
+      if (location.hash !== '#calculator') return;
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+      window.scrollTo(0, 0);
+      var btn = $('.hero__cta .btn--primary');
+      if (!btn || reduceMotion) return;
+      btn.classList.remove('is-called');
+      void btn.offsetWidth;                   // restart the pulse
+      btn.classList.add('is-called');
+    }
+    toHero();
+    window.addEventListener('hashchange', toHero);
+  })();
+
   function shekel(n) { return Math.round(n).toLocaleString('he-IL') + ' ₪'; }
 
 

@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import EXTRA_SERVICES from './services-extra.mjs';
 import renderLegalLanding from './legal-landing.mjs';
 import renderBusinessLanding from './business-landing.mjs';
+import { SHOW_CALCULATOR } from './flags.mjs';
 
 /* fileURLToPath, not url.pathname — this machine's home directory is Hebrew and
    pathname hands back the percent-encoded form, which fs cannot open. */
@@ -29,6 +30,55 @@ const SITE = 'https://rocket-deliveries.com';
 const WA   = '972537232057';
 const TEL  = '053-7232057';
 const DRY  = process.argv.includes('--dry');
+
+/* ── the calculator switch (tools/flags.mjs). With it off, every price link
+      becomes the same WhatsApp button the hero carries, two lines, no dot ── */
+const WA_ADDR = `https://wa.me/${WA}?text=` + encodeURIComponent('היי, אני רוצה לשלוח משלוח.\n\nכתובת איסוף:\nכתובת מסירה:\nמה שולחים:\n');
+const waAddr = (start) => `https://wa.me/${WA}?text=` + encodeURIComponent(start + '\n\nכתובת איסוף:\nכתובת מסירה:\nמה שולחים:\n');
+const waDuo = (href = WA_ADDR) => `<a class="btn btn--primary btn--lg btn--duo" href="${href}" target="_blank" rel="noopener">
+        <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg><span class="btn__duo"><span>שלחו כתובות בוואטסאפ</span><span class="btn__tail">מחיר תוך 2 דקות</span></span></a>`;
+const callDuo = () => `<a class="btn btn--ghost btn--lg btn--duo btn--call" href="tel:+${WA}" aria-label="התקשרו ושליח יוצא אליכם: ${TEL}">
+        <svg width="20" height="20" aria-hidden="true"><use href="#i-phone"></use></svg><span class="btn__duo"><span>התקשרו ושליח יוצא אליכם</span><span class="btn__tail"><span class="nowrap" dir="ltr">${TEL}</span></span></span></a>`;
+const HDR_WA = `<a class="btn btn--primary hdr-wa" href="${WA_ADDR}" target="_blank" rel="noopener" aria-label="שלחו הודעה בוואטסאפ"><svg width="18" height="18" aria-hidden="true"><use href="#i-whatsapp"></use></svg><span class="hdr-wa__t">שלחו הודעה בוואטסאפ</span></a>`;
+/* Hand-written pages (home, 404, privacy) carry both wordings in this list:
+   the build swaps one for the other, so the switch works in both directions. */
+const CALC_SWAPS = [
+  ['<html lang="he" dir="rtl" class="no-js">', '<html lang="he" dir="rtl" class="no-js" data-calc="off">'],
+  ['במחשבון שבאתר תקבלו הערכת מחיר מפורטת כולל מע\\"מ תוך פחות מדקה.', 'שלחו לנו בוואטסאפ את כתובת האיסוף וכתובת המסירה ותקבלו מחיר תוך 2 דקות.'],
+  ['<p>במחשבון שבאתר תקבלו הערכת מחיר מפורטת כולל מע"מ תוך פחות מדקה, ולאישור סופי אפשר לשלוח לנו את הפרטים בוואטסאפ.</p>', '<p>שלחו לנו בוואטסאפ את כתובת האיסוף וכתובת המסירה, ותקבלו מחיר תוך 2 דקות.</p>'],
+  ['בוחרים את הרכב המתאים, והמחשבון כבר מכוון לגודל המשלוח שלכם.</p>', 'בוחרים את הרכב המתאים ושולחים לנו כתובות בוואטסאפ.</p>'],
+  ['<a href="#calculator">מחשבון מחיר משלוח</a>', `<a href="${WA_ADDR}" target="_blank" rel="noopener">מחיר בוואטסאפ</a>`],
+  ['<a class="btn btn--primary" href="/#calculator">חשבו מחיר משלוח</a>', HDR_WA],
+  ['<a class="btn btn--primary" href="index.html#calculator">חשבו מחיר משלוח</a>', HDR_WA.replace('hdr-wa"', 'hdr-wa hdr-wa--p"')],
+  /* sentences that send the reader to the calculator, on every page */
+  ['מחשבון מחיר באתר נותן הערכת עלות תוך 30 שניות.', 'שלחו כתובות בוואטסאפ וקבלו מחיר תוך 2 דקות.'],
+  ['סמנו את התיבה המתאימה במחשבון — נשלח שליח', 'ספרו לנו מראש, ונשלח שליח'],
+  ['בחרו במחשבון \\"גדול\\" וספרו לנו במדויק', 'פרטו לנו במדויק'],
+  ['בחרו במחשבון "גדול" וספרו לנו במדויק', 'ספרו לנו בפירוט'],
+  ['במחשבון שבאתר תקבלו הערכה מדויקת תוך פחות מדקה.', 'בוואטסאפ תקבלו מחיר מדויק תוך 2 דקות.'],
+  ['סמנו את התיבה במחשבון ונשלח', 'ספרו לנו בוואטסאפ ונשלח'],
+  ['גודל גדול במחשבון מכסה את רוב ההזמנות', 'רכב רגיל מכסה את רוב ההזמנות'],
+  ['עד גודל גדול במחשבון מטופל ברכב רגיל.', 'חבילה עד גודל גדול מטופלת ברכב רגיל.'],
+  ['סמנו במחשבון תכולה שברירית ונשלח', 'ספרו לנו שהתכולה שברירית ונשלח'],
+  ['סמנו תכולה שברירית במחשבון ונשלח', 'ספרו לנו שהתכולה שברירית ונשלח'],
+  ['סמנו תכולה שברירית במחשבון — רכב וטיפול מוגן', 'ספרו לנו שהתכולה שברירית ונשלח רכב וטיפול מוגן'],
+  ['או שנו את הפרטים במחשבון אם המשלוח שונה.', 'ומשלוח אחר? שלחו לנו את הפרטים בוואטסאפ.'],
+  ['המחשבון ייתן לכם זמן נסיעה משוער למסלול המדויק.', 'בוואטסאפ נגיד לכם זמן נסיעה משוער למסלול המדויק.'],
+  ['לא. סימון התיבה במחשבון משנה את סוג הרכב והטיפול', 'לא. תכולה שברירית משנה את סוג הרכב והטיפול'],
+  ['והמחשבון נותן תשובה לכל צירוף אחר.', 'ולכל צירוף אחר תקבלו מחיר בוואטסאפ תוך 2 דקות.'],
+  ['המחשבון נותן מחיר תוך פחות מדקה, ואתם מאשרים בוואטסאפ אם זה מתאים.', 'שולחים אותם בוואטסאפ, מקבלים מחיר תוך 2 דקות ומאשרים אם זה מתאים.'],
+  ['המחשבון נותן מספר לפני שאתם מתחייבים למשהו', 'המחיר מגיע אליכם בוואטסאפ לפני שאתם מתחייבים למשהו'],
+];
+/* every generated page goes through the same swap on its way to disk */
+const writePage = (p, html) => fs.writeFileSync(p, calcSwap(html));
+const calcSwap = (html) => {
+  const nl = html.includes('\r\n') ? '\r\n' : '\n';
+  for (const [on, off] of CALC_SWAPS) {
+    const [from, to] = SHOW_CALCULATOR ? [off, on] : [on, off];
+    html = html.split(from.split('\n').join(nl)).join(to.split('\n').join(nl));
+  }
+  return html;
+};
 
 /* ── pull the live data out of app.js so the pages can never drift from the
       calculator: one source of truth, read at build time ─────────────────── */
@@ -299,7 +349,7 @@ ${g.items.map(i => `              <li><a href="/${i}">${esc(name(i))}</a></li>`)
           <div class="mega__grid">
 ${cols}
           </div>
-          <a class="mega__all" href="/#calculator">חשבו מחיר לכל שירות ←</a>
+          ${SHOW_CALCULATOR ? '<a class="mega__all" href="/#calculator">חשבו מחיר לכל שירות ←</a>' : `<a class="mega__all" href="${WA_ADDR}" target="_blank" rel="noopener">מחיר תוך 2 דקות בוואטסאפ ←</a>`}
         </div>
       </details>`;
 }
@@ -456,7 +506,7 @@ ${icons ? '\n  ' + icons : ''}
         <a class="icon-btn hdr-login" href="/account/login" rel="nofollow" aria-label="כניסת לקוחות עסקיים"><svg width="20" height="20" aria-hidden="true"><use href="#i-user"></use></svg><span class="hdr-login__t">כניסת לקוחות</span></a>
         ${headerCta
           ? `<a class="btn btn--primary" href="${headerCta.href}"${headerCta.wa ? ' target="_blank" rel="noopener"' : ''}>${esc(headerCta.label)}</a>`
-          : '<a class="btn btn--primary" href="/#calculator">חשבו מחיר משלוח</a>'}
+          : SHOW_CALCULATOR ? '<a class="btn btn--primary" href="/#calculator">חשבו מחיר משלוח</a>' : HDR_WA}
         <a class="icon-btn" href="tel:+${WA}" aria-label="התקשרו אלינו: ${TEL}">
           <svg width="21" height="21" aria-hidden="true"><use href="#i-phone"></use></svg>
         </a>
@@ -561,9 +611,10 @@ function render(city, ver) {
     </p>
 
     <div class="city__cta">
-      <a class="btn btn--primary btn--lg" href="/#calculator">חשבו מחיר מ${esc(city.name)}</a>
+      ${SHOW_CALCULATOR ? `<a class="btn btn--primary btn--lg" href="/#calculator">חשבו מחיר מ${esc(city.name)}</a>
       <a class="btn btn--wa btn--lg" href="https://wa.me/${WA}?text=${encodeURIComponent('היי, אני צריך משלוח מ' + city.name)}" target="_blank" rel="noopener">
-        <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg>דברו איתנו בוואטסאפ</a>
+        <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg>דברו איתנו בוואטסאפ</a>` : `${waDuo(waAddr('היי, אני צריך משלוח מ' + city.name + '.'))}
+      ${callDuo()}`}
     </div>
 
     <section class="city__block" aria-labelledby="prices-${esc(slug(city.name))}">
@@ -609,12 +660,16 @@ function render(city, ver) {
 
     <section class="city__end">
       <h2>צריכים משלוח מ${esc(city.name)} עכשיו?</h2>
-      <p>מחשבון המחיר באתר ייתן לכם הערכה תוך פחות מדקה, בלי להשאיר פרטים ובלי התחייבות.</p>
+      ${SHOW_CALCULATOR ? `<p>מחשבון המחיר באתר ייתן לכם הערכה תוך פחות מדקה, בלי להשאיר פרטים ובלי התחייבות.</p>
       <div class="city__cta">
         <a class="btn btn--primary btn--lg" href="/#calculator">למחשבון המחיר</a>
         <a class="btn btn--ghost btn--lg" href="tel:+${WA}">
           <svg width="18" height="18" aria-hidden="true"><use href="#i-phone"></use></svg>${TEL}</a>
-      </div>
+      </div>` : `<p>שלחו לנו כתובת איסוף וכתובת מסירה בוואטסאפ, ותקבלו מחיר תוך 2 דקות, בלי התחייבות.</p>
+      <div class="city__cta">
+        ${waDuo(waAddr('היי, אני צריך משלוח מ' + city.name + '.'))}
+        ${callDuo()}
+      </div>`}
     </section>
 
   </div>
@@ -998,9 +1053,10 @@ ${LEGAL_BUILT.map(n => `        <div><a href="/${legalSlug(n)}">מסירה מש�
     <p class="city__lead">${sv.lead}</p>
 
     <div class="city__cta">
-      <a class="btn btn--primary btn--lg" href="/#calculator">חשבו מחיר משלוח</a>
+      ${SHOW_CALCULATOR ? `<a class="btn btn--primary btn--lg" href="/#calculator">חשבו מחיר משלוח</a>
       <a class="btn btn--wa btn--lg" href="${wa}" target="_blank" rel="noopener">
-        <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg>דברו איתנו בוואטסאפ</a>
+        <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg>דברו איתנו בוואטסאפ</a>` : `${waDuo(waAddr(`היי, אשמח לפרטים על ${sv.h1[0].trim()}.`))}
+      ${callDuo()}`}
     </div>
 
 ${sv.blocks.map(b => `    <section class="city__block">
@@ -1034,9 +1090,11 @@ ${hubList}
 
     <section class="city__end">
       <h2>נתחיל?</h2>
-      <p>מחשבון המחיר ייתן לכם הערכה תוך פחות מדקה, בלי להשאיר פרטים ובלי התחייבות.</p>
+      ${SHOW_CALCULATOR ? `<p>מחשבון המחיר ייתן לכם הערכה תוך פחות מדקה, בלי להשאיר פרטים ובלי התחייבות.</p>
       <div class="city__cta">
-        <a class="btn btn--primary btn--lg" href="/#calculator">למחשבון המחיר</a>
+        <a class="btn btn--primary btn--lg" href="/#calculator">למחשבון המחיר</a>` : `<p>שלחו לנו כתובת איסוף וכתובת מסירה בוואטסאפ, ותקבלו מחיר תוך 2 דקות, בלי התחייבות.</p>
+      <div class="city__cta">
+        ${waDuo(waAddr(`היי, אשמח לפרטים על ${sv.h1[0].trim()}.`))}`}
         <a class="btn btn--ghost btn--lg" href="/אזורי-שירות">אזורי השירות שלנו</a>
       </div>
     </section>
@@ -1183,7 +1241,7 @@ function renderRoute(a, b, ver) {
     <div class="city__cta">
       <a class="btn btn--wa btn--lg" href="${wa}" target="_blank" rel="noopener">
         <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg>הזמינו משלוח מ${esc(a)} ל${esc(b)}</a>
-      <a class="btn btn--ghost btn--lg" href="/#calculator">שנו גודל או יעד במחשבון</a>
+      ${SHOW_CALCULATOR ? '<a class="btn btn--ghost btn--lg" href="/#calculator">שנו גודל או יעד במחשבון</a>' : callDuo()}
     </div>
 
     <section class="city__block">
@@ -1280,7 +1338,7 @@ for (const name of targets) {
   const city = byName[name];
   const dir = path.join(ROOT, slug(name));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), render(city, ver));
+  writePage(path.join(dir, 'index.html'), render(city, ver));
   written++;
 }
 console.log(`נכתבו ${written} דפים.`);
@@ -1333,7 +1391,8 @@ ${groups[k].sort((a, b) => a.localeCompare(b, 'he'))
       כולל מסירה משפטית ומשלוחים לעסקים.
     </p>
     <div class="city__cta">
-      <a class="btn btn--primary btn--lg" href="/#calculator">חשבו מחיר משלוח</a>
+      ${SHOW_CALCULATOR ? '<a class="btn btn--primary btn--lg" href="/#calculator">חשבו מחיר משלוח</a>' : `${waDuo()}
+      ${callDuo()}`}
     </div>
 ${blocks}
   </div>
@@ -1344,14 +1403,14 @@ ${blocks}
 for (const name of legalTargets) {
   const dir = path.join(ROOT, legalSlug(name));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), renderLegal(byName[name], ver));
+  writePage(path.join(dir, 'index.html'), renderLegal(byName[name], ver));
 }
 console.log(`נכתבו ${legalTargets.length} דפי מסירה משפטית.`);
 
 for (const sv of SERVICES) {
   const dir = path.join(ROOT, sv.s);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), renderService(sv, ver));
+  writePage(path.join(dir, 'index.html'), renderService(sv, ver));
 }
 console.log(`נכתבו ${SERVICES.length} דפי שירות.`);
 
@@ -1359,7 +1418,7 @@ console.log(`נכתבו ${SERVICES.length} דפי שירות.`);
 for (const [a, b] of routePairs) {
   const dir = path.join(ROOT, routeSlug(a, b));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), renderRoute(a, b, ver));
+  writePage(path.join(dir, 'index.html'), renderRoute(a, b, ver));
 }
 console.log(`נכתבו ${routePairs.length} דפי מסלול.`);
 
@@ -1403,8 +1462,13 @@ ${list.map(c => `                <li><a href="/${slug(c)}">${esc(c)}</a></li>`).
       </details>`;
   put('<!-- MEGAM:START -->', '<!-- MEGAM:END -->', mobile);
 
-  fs.writeFileSync(idx, html);
+  fs.writeFileSync(idx, calcSwap(html));
   console.log('התפריט הוזרק לדף הבית.');
+  for (const f of ['404.html', 'privacy.html']) {
+    const p = path.join(ROOT, f);
+    fs.writeFileSync(p, calcSwap(fs.readFileSync(p, 'utf8')));
+  }
+  console.log(SHOW_CALCULATOR ? 'המחשבון מוצג.' : 'המחשבון מוסתר, וכל הקישורים אליו הוחלפו בוואטסאפ.');
 }
 
 /* /legal — the paid-campaign landing page for the legal service. Written
@@ -1430,13 +1494,14 @@ ${list.map(c => `                <li><a href="/${slug(c)}">${esc(c)}</a></li>`).
       .replace(/(src|srcset)="assets\//g, '$1="/assets/')
       .replace(/(class="[^"]*?)\s+reveal(?=[\s"])/g, '$1');
   };
-  const FLEET_SUB = 'הרכבים והשליחים — שלנו. בוחרים את הרכב המתאים, והמחשבון כבר מכוון לגודל המשלוח שלכם.';
+  /* the home sub-line has two wordings (calculator on or off); either one is swapped out */
+  const FLEET_SUB_RE = /הרכבים והשליחים — שלנו\. בוחרים את הרכב המתאים[^<]*/;
   let fleet = lift('fleet2', 'צי הרכבים');
-  if (!fleet.includes(FLEET_SUB)) { console.error('שורת המשנה של צי הרכבים השתנתה — עדכנו את FLEET_SUB'); process.exit(1); }
-  fleet = fleet.replace(FLEET_SUB, 'הרכבים והשליחים — שלנו, לא קבלן משנה. מסמך דחוף יוצא בקטנוע, ארגזי תיקים ברכב פרטי, ומעבר משרד — במסחרית.');
+  if (!FLEET_SUB_RE.test(fleet)) { console.error('שורת המשנה של צי הרכבים השתנתה — עדכנו את FLEET_SUB_RE'); process.exit(1); }
+  fleet = fleet.replace(FLEET_SUB_RE,'הרכבים והשליחים — שלנו, לא קבלן משנה. מסמך דחוף יוצא בקטנוע, ארגזי תיקים ברכב פרטי, ומעבר משרד — במסחרית.');
   const reviews = lift('proof2', 'הביקורות');
 
-  fs.writeFileSync(path.join(dir, 'index.html'), renderLegalLanding({
+  writePage(path.join(dir, 'index.html'), renderLegalLanding({
     shell, esc, SITE, WA, TEL, legalCities: legalTargets, legalSlug, ver,
     sections: { fleet, reviews },
   }));
@@ -1448,8 +1513,8 @@ ${list.map(c => `                <li><a href="/${slug(c)}">${esc(c)}</a></li>`).
   const bizDir = path.join(ROOT, 'business');
   fs.mkdirSync(bizDir, { recursive: true });
   let bizFleet = lift('fleet2', 'צי הרכבים');
-  bizFleet = bizFleet.replace(FLEET_SUB, 'הרכבים והשליחים שלנו, לא קבלן משנה. מעטפה יוצאת בקטנוע, ארגזים ברכב פרטי, וסחורה למחסן במסחרית.');
-  fs.writeFileSync(path.join(bizDir, 'index.html'), renderBusinessLanding({
+  bizFleet = bizFleet.replace(FLEET_SUB_RE,'הרכבים והשליחים שלנו, לא קבלן משנה. מעטפה יוצאת בקטנוע, ארגזים ברכב פרטי, וסחורה למחסן במסחרית.');
+  writePage(path.join(bizDir, 'index.html'), renderBusinessLanding({
     shell, esc, SITE, WA, TEL, ver,
     /* the reviews sub-line without its dash; the quotes themselves stay as written */
     sections: { fleet: bizFleet, reviews: reviews.replace('מגוגל — לא ערכנו', 'מגוגל, לא ערכנו') },
@@ -1459,7 +1524,7 @@ ${list.map(c => `                <li><a href="/${slug(c)}">${esc(c)}</a></li>`).
 
 const hubDir = path.join(ROOT, 'אזורי-שירות');
 fs.mkdirSync(hubDir, { recursive: true });
-fs.writeFileSync(path.join(hubDir, 'index.html'), renderHub());
+writePage(path.join(hubDir, 'index.html'), renderHub());
 console.log('דף אזורי השירות נכתב.');
 
 const today = new Date().toISOString().slice(0, 10);
@@ -1486,3 +1551,19 @@ ${entries.map(e => `  <url>
 </urlset>
 `);
 console.log(`sitemap.xml עודכן: ${entries.length} כתובות.`);
+
+/* With the calculator off, no published page may still point at it. */
+if (!SHOW_CALCULATOR && !DRY) {
+  const left = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || ['node_modules', 'dist', 'tools'].includes(e.name)) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.html') && /href="[^"]*#calculator"/.test(fs.readFileSync(p, 'utf8'))) left.push(path.relative(ROOT, p));
+    }
+  };
+  walk(ROOT);
+  if (left.length) { console.error('נשארו קישורים למחשבון ב: ' + left.join(', ')); process.exit(1); }
+  console.log('אין קישורים למחשבון באף עמוד.');
+}
