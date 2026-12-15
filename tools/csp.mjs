@@ -41,7 +41,12 @@ const files = htmlFiles();
 const hashes = new Map();          // hash → the snippet it came from, for the report
 
 for (const f of files) {
-  const html = fs.readFileSync(f, 'utf8');
+  /* Hash what the server sends, not what this disk holds. Git checks files out
+     with CRLF here (core.autocrlf) and stores and deploys them with LF, so a
+     multi-line inline script hashed off the disk gets a fingerprint the live
+     page can never match. That silently blocked the `js` switch on the home
+     page from 2026-12-01 to 2026-12-15 and froze the drive scene. */
+  const html = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
   for (const m of html.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g)) {
     const type = (m[1].match(/type\s*=\s*["']([^"']*)["']/) || [])[1];
     if (!EXECUTES(type)) continue;
