@@ -11,3 +11,12 @@
  * then check, commit and push.
  */
 export const SHOW_CALCULATOR = false;   // two-week test without the calculator, from 2026-12-01
+
+/* SHOW_PRICES: shekel figures on the city, route, legal and service pages
+ * (tables, "מתחיל ב־X ₪", titles, Google descriptions, schema offers).
+ *   false  no price anywhere on those pages: distances and the WhatsApp
+ *          button stay, and the price is given in WhatsApp. Or said the
+ *          figures were wrong (2026-12-26).
+ *   true   the computed prices come back.
+ * Same rebuild as above. */
+export const SHOW_PRICES = false;

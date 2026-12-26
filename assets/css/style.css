@@ -4527,3 +4527,10 @@ html[data-calc="off"] #calculator { display: none !important; }
   40%  { scale: 1.04; }
   100% { box-shadow: 0 0 0 16px rgba(240, 72, 0, 0), 0 8px 22px rgba(240, 72, 0, 0.3); scale: 1; }
 }
+
+/* ===================== PRICES OFF (tools/flags.mjs SHOW_PRICES) ========= */
+/* two columns (route, distance) fit a phone without scrolling sideways */
+.city__table:not(:has(th:nth-child(3))) { min-inline-size: 0; }
+/* the route strip without its price tile: two tiles side by side, no empty cell */
+.route__figures:has(> div:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+.route__figures:has(> div:nth-child(2):last-child) > div:first-child { grid-column: auto; }

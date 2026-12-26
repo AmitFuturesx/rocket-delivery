@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import EXTRA_SERVICES from './services-extra.mjs';
 import renderLegalLanding from './legal-landing.mjs';
 import renderBusinessLanding from './business-landing.mjs';
-import { SHOW_CALCULATOR } from './flags.mjs';
+import { SHOW_CALCULATOR, SHOW_PRICES } from './flags.mjs';
 
 /* fileURLToPath, not url.pathname — this machine's home directory is Hebrew and
    pathname hands back the percent-encoded form, which fs cannot open. */
@@ -71,12 +71,20 @@ const CALC_SWAPS = [
 ];
 /* every generated page goes through the same swap on its way to disk */
 const writePage = (p, html) => fs.writeFileSync(p, calcSwap(html));
+/* the same two-way swap for the price switch: the home page's own price range in its Google data */
+const PRICE_SWAPS = [
+  ['"priceRange": "₪110-₪450",', '"priceRange": "₪₪",'],
+];
 const calcSwap = (html) => {
   const nl = html.includes('\r\n') ? '\r\n' : '\n';
-  for (const [on, off] of CALC_SWAPS) {
-    const [from, to] = SHOW_CALCULATOR ? [off, on] : [on, off];
-    html = html.split(from.split('\n').join(nl)).join(to.split('\n').join(nl));
-  }
+  const swap = (pairs, show) => {
+    for (const [on, off] of pairs) {
+      const [from, to] = show ? [off, on] : [on, off];
+      html = html.split(from.split('\n').join(nl)).join(to.split('\n').join(nl));
+    }
+  };
+  swap(CALC_SWAPS, SHOW_CALCULATOR);
+  swap(PRICE_SWAPS, SHOW_PRICES);
   return html;
 };
 
@@ -542,14 +550,16 @@ function render(city, ver) {
   const url = SITE + '/' + slug(city.name);
 
   const title = `משלוחים ב${city.name} — מהיום להיום | רוקט משלוחים`;
-  const desc = `שירות שליחויות ב${city.name} ובכל ${reg.label}. איסוף באותו יום, מסירה מתועדת, מחיר ידוע מראש מ־${nis(cheapest)} כולל מע"מ. מסירה משפטית ומשלוחים לעסקים.`;
+  const desc = SHOW_PRICES
+    ? `שירות שליחויות ב${city.name} ובכל ${reg.label}. איסוף באותו יום, מסירה מתועדת, מחיר ידוע מראש מ־${nis(cheapest)} כולל מע"מ. מסירה משפטית ומשלוחים לעסקים.`
+    : `שירות שליחויות ב${city.name} ובכל ${reg.label}. איסוף באותו יום, מסירה מתועדת, מחיר בוואטסאפ תוך 2 דקות. מסירה משפטית ומשלוחים לעסקים.`;
 
   const routeRows = routes.map(r => `
         <tr>
           <td>${esc(city.name)} ← ${esc(r.to)}</td>
-          <td class="num">${r.km} ק״מ</td>
+          <td class="num">${r.km} ק״מ</td>${SHOW_PRICES ? `
           <td class="num">${nis(r.net)}</td>
-          <td class="num strong">${nis(r.gross)}</td>
+          <td class="num strong">${nis(r.gross)}</td>` : ''}
         </tr>`).join('');
 
   const nbList = nb.length
@@ -558,7 +568,9 @@ function render(city, ver) {
 
   const faq = [
     { q: `כמה עולה משלוח מ${city.name}?`,
-      a: `משלוח קטן מ${city.name} מתחיל ב־${nis(cheapest)} כולל מע"מ. המחיר נקבע לפי מרחק הנסיעה בפועל וגודל החבילה — במחשבון שבאתר תקבלו הערכה מדויקת תוך פחות מדקה.` },
+      a: SHOW_PRICES
+        ? `משלוח קטן מ${city.name} מתחיל ב־${nis(cheapest)} כולל מע"מ. המחיר נקבע לפי מרחק הנסיעה בפועל וגודל החבילה — במחשבון שבאתר תקבלו הערכה מדויקת תוך פחות מדקה.`
+        : `המחיר נקבע לפי מרחק הנסיעה וגודל החבילה. שלחו לנו בוואטסאפ את כתובת האיסוף וכתובת המסירה, ותקבלו מחיר מדויק תוך 2 דקות.` },
     { q: `תוך כמה זמן אוספים חבילה ב${city.name}?`,
       a: `בשירות מהיום להיום אנחנו יוצאים לאיסוף ב${city.name} בסמוך לאישור ההזמנה, בהתאם לזמינות השליחים ב${reg.label}. אחרי האישור בוואטסאפ נעדכן אתכם בזמן האיסוף המשוער.` },
     { q: `אתם מבצעים מסירה משפטית ב${city.name}?`,
@@ -576,8 +588,8 @@ function render(city, ver) {
         areaServed: { '@type': 'City', name: city.name,
                       geo: { '@type': 'GeoCoordinates', latitude: city.lat, longitude: city.lon } },
         url,
-        offers: { '@type': 'Offer', priceCurrency: 'ILS', price: String(cheapest),
-                  availability: 'https://schema.org/InStock' } },
+        ...(SHOW_PRICES ? { offers: { '@type': 'Offer', priceCurrency: 'ILS', price: String(cheapest),
+                  availability: 'https://schema.org/InStock' } } : {}) },
       { '@type': 'FAQPage',
         '@id': url + '#faq',
         mainEntity: faq.map(f => ({ '@type': 'Question', name: f.q,
@@ -606,8 +618,8 @@ function render(city, ver) {
     <p class="city__lead">
       רוקט משלוחים מפעילה שליחים ב${esc(city.name)} ובכל ${esc(reg.label)}. איסוף מהעסק
       או מהבית, נסיעה ישירה בלי תחנות ביניים, ומסירה עם אישור — עם מחיר שאתם יודעים
-      מראש ולא אחרי המשלוח. משלוח קטן מ${esc(city.name)} מתחיל ב־<strong>${nis(cheapest)}</strong>
-      כולל מע״מ.
+      מראש ולא אחרי המשלוח.${SHOW_PRICES ? ` משלוח קטן מ${esc(city.name)} מתחיל ב־<strong>${nis(cheapest)}</strong>
+      כולל מע״מ.` : ' שולחים כתובות בוואטסאפ ומקבלים מחיר תוך 2 דקות.'}
     </p>
 
     <div class="city__cta">
@@ -618,21 +630,24 @@ function render(city, ver) {
     </div>
 
     <section class="city__block" aria-labelledby="prices-${esc(slug(city.name))}">
-      <h2 id="prices-${esc(slug(city.name))}">מחירי משלוח מ${esc(city.name)}</h2>
-      <p class="city__sub">חבילה קטנה, מהיום להיום. מחירי בינוני וגדול גבוהים ב־10% וב־21% בהתאמה.</p>
+      <h2 id="prices-${esc(slug(city.name))}">${SHOW_PRICES ? `מחירי משלוח מ${esc(city.name)}` : `משלוחים מ${esc(city.name)} ליעדים נפוצים`}</h2>
+      <p class="city__sub">${SHOW_PRICES ? 'חבילה קטנה, מהיום להיום. מחירי בינוני וגדול גבוהים ב־10% וב־21% בהתאמה.' : 'נסיעה ישירה מהאיסוף ועד הדלת, בלי תחנות ביניים.'}</p>
       <div class="city__scroll">
         <table class="city__table">
           <thead>
-            <tr><th>מסלול</th><th>מרחק</th><th>לפני מע״מ</th><th>כולל מע״מ</th></tr>
+            <tr><th>מסלול</th><th>מרחק</th>${SHOW_PRICES ? '<th>לפני מע״מ</th><th>כולל מע״מ</th>' : ''}</tr>
           </thead>
           <tbody>${routeRows}
           </tbody>
         </table>
       </div>
-      <p class="city__note">
+      <p class="city__note">${SHOW_PRICES ? `
         המחירים מחושבים לפי מרחק הנסיעה בפועל. שעות לילה, סופי שבוע, המתנה בכתובת
         או טיפול חריג עשויים לשנות אותם — לאישור סופי דברו איתנו.
-      </p>
+      ` : `
+        המחיר לכל מסלול נקבע לפי המרחק וגודל החבילה. שלחו לנו את הכתובות בוואטסאפ
+        ותקבלו מחיר מדויק תוך 2 דקות.
+      `}</p>
     </section>
 
     <section class="city__block">
@@ -717,12 +732,12 @@ function legalAngle(city) {
 
   if (km <= 60) return {
     h: `מה שכדאי לדעת על מסירה ב${city.name}`,
-    p: `${city.name} נמצאת ${km} ק״מ ממרכז הפעילות שלנו — טווח שבו כל הגעה היא נסיעה בפני עצמה. לשם השוואה, משלוח רגיל לאותה כתובת ב${city.name} עולה ${nis(ref.gross)}; מסירה משפטית עולה יותר כי היא כוללת עד שלוש נסיעות כאלה ואת התיעוד שמלווה אותן. לכן גם כדאי לומר לנו מראש אם ידוע לכם שהנמען נמצא בשעות מסוימות — זה חוסך הגעה שלמה.`,
+    p: `${city.name} נמצאת ${km} ק״מ ממרכז הפעילות שלנו — טווח שבו כל הגעה היא נסיעה בפני עצמה. ${SHOW_PRICES ? `לשם השוואה, משלוח רגיל לאותה כתובת ב${city.name} עולה ${nis(ref.gross)}; מסירה משפטית עולה יותר כי היא כוללת` : 'מסירה משפטית עולה יותר ממשלוח רגיל לאותה כתובת, כי היא כוללת'} עד שלוש נסיעות כאלה ואת התיעוד שמלווה אותן. לכן גם כדאי לומר לנו מראש אם ידוע לכם שהנמען נמצא בשעות מסוימות — זה חוסך הגעה שלמה.`,
   };
 
   return {
     h: `מסירה ב${city.name} — מה שונה כאן`,
-    p: `${city.name} נמצאת ${km} ק״מ ממרכז הפעילות שלנו, ב${reg.label}. בטווח הזה כל הגעה היא נסיעה ארוכה, ולכן אנחנו מתאמים את המסירה אחרת: במקום שלוש יציאות נפרדות, אנחנו מנסים לתזמן אותן סביב מידע שיש לכם על הנמען. משלוח רגיל לאותה כתובת עולה ${nis(ref.gross)}, וזה נותן מושג למה מסירה שדורשת שלוש הגעות מתומחרת לגופה ולא לפי טבלה.`,
+    p: `${city.name} נמצאת ${km} ק״מ ממרכז הפעילות שלנו, ב${reg.label}. בטווח הזה כל הגעה היא נסיעה ארוכה, ולכן אנחנו מתאמים את המסירה אחרת: במקום שלוש יציאות נפרדות, אנחנו מנסים לתזמן אותן סביב מידע שיש לכם על הנמען. ${SHOW_PRICES ? `משלוח רגיל לאותה כתובת עולה ${nis(ref.gross)}, וזה נותן מושג למה מסירה שדורשת שלוש הגעות מתומחרת לגופה ולא לפי טבלה.` : 'לכן מסירה שדורשת שלוש הגעות מתומחרת לגופה ולא לפי טבלה.'}`,
   };
 }
 
@@ -879,7 +894,7 @@ const SERVICES = [
     s: 'משלוחים-דחופים',
     h1: ['משלוחים דחופים', 'יוצאים עכשיו.'],
     kw: 'משלוח דחוף',
-    desc: 'משלוח דחוף בישראל — שליח יוצא לאיסוף בסמוך לאישור ההזמנה, נסיעה ישירה בלי תחנות ביניים. מחיר ידוע מראש מ־142 ₪ כולל מע"מ.',
+    desc: SHOW_PRICES ? 'משלוח דחוף בישראל — שליח יוצא לאיסוף בסמוך לאישור ההזמנה, נסיעה ישירה בלי תחנות ביניים. מחיר ידוע מראש מ־142 ₪ כולל מע"מ.' : 'משלוח דחוף בישראל: שליח יוצא לאיסוף בסמוך לאישור ההזמנה, נסיעה ישירה בלי תחנות ביניים. מחיר בוואטסאפ תוך 2 דקות.',
     lead: 'משלוח דחוף אצלנו הוא לא רמת שירות שאפשר לשלם עליה יותר — <strong>זו הדרך שבה כל משלוח מהיום להיום עובד ממילא</strong>. השליח נוסע ישירות מכתובת האיסוף לכתובת המסירה, בלי לאסוף עוד חמש חבילות בדרך.',
     blocks: [
       { h: 'למה זה מהיר יותר מחברת שילוח', p: 'חברת שילוח גדולה אוספת למרכז מיון, ממיינת, ומחלקת למחרת לפי קווים. שלושה שלבים, ולפחות יום. אצלנו יש שלב אחד: מהדלת שלכם לדלת שלהם. בגלל זה מסלול של 90 ק״מ נסגר בשעתיים ולא ביומיים.' },
@@ -887,14 +902,14 @@ const SERVICES = [
     ],
     faq: [
       { q: 'תוך כמה זמן שליח יוצא?', a: 'בסמוך לאישור ההזמנה, בהתאם לזמינות באזור. אחרי שאתם מאשרים בוואטסאפ אנחנו מעדכנים אתכם בזמן האיסוף המשוער — ואם אנחנו לא יכולים לעמוד בחלון הזמן שלכם, אומרים את זה מראש ולא אחרי.' },
-      { q: 'כמה עולה משלוח דחוף?', a: 'אותו מחיר כמו כל משלוח מהיום להיום — לפי מרחק הנסיעה בפועל, החל מ־142 ₪ כולל מע"מ. אנחנו לא גובים תוספת על דחיפות.' },
+      { q: 'כמה עולה משלוח דחוף?', a: SHOW_PRICES ? 'אותו מחיר כמו כל משלוח מהיום להיום — לפי מרחק הנסיעה בפועל, החל מ־142 ₪ כולל מע"מ. אנחנו לא גובים תוספת על דחיפות.' : 'אותו מחיר כמו כל משלוח מהיום להיום, לפי מרחק הנסיעה בפועל. אנחנו לא גובים תוספת על דחיפות. שלחו כתובות בוואטסאפ ותקבלו מחיר תוך 2 דקות.' },
     ],
   },
   {
     s: 'שליח-עד-הבית',
     h1: ['שליח עד הבית', 'בלי לצאת מהדלת.'],
     kw: 'שליח עד הבית',
-    desc: 'שליח שאוסף מהבית ומוסר עד הדלת, בכל הארץ. מתאים למסמכים, חבילות אישיות ומשלוחים בין בני משפחה. מחיר מראש מ־142 ₪ כולל מע"מ.',
+    desc: SHOW_PRICES ? 'שליח שאוסף מהבית ומוסר עד הדלת, בכל הארץ. מתאים למסמכים, חבילות אישיות ומשלוחים בין בני משפחה. מחיר מראש מ־142 ₪ כולל מע"מ.' : 'שליח שאוסף מהבית ומוסר עד הדלת, בכל הארץ. מתאים למסמכים, חבילות אישיות ומשלוחים בין בני משפחה. מחיר בוואטסאפ תוך 2 דקות.',
     lead: 'לא כל משלוח הוא עסקי. הרבה מהנסיעות שלנו הן חבילה שנשארה אצל ההורים, מסמך שצריך להגיע לאח בצפון, או מפתח שמישהו שכח. <strong>אותו שירות בדיוק, בלי מינימום הזמנות ובלי חשבונית חודשית.</strong>',
     blocks: [
       { h: 'איך זה עובד', p: 'אתם אומרים לנו מאיפה ולאן, אנחנו נותנים מחיר לפני שאתם מתחייבים, ואם זה מתאים — שליח יוצא. אין צורך בחשבון, בהרשמה או בפרטי אשראי מראש.' },
@@ -1170,12 +1185,14 @@ function renderRoute(a, b, ver) {
   const minPriced = s.net <= PRICING.minCharge;
   const wa = `https://wa.me/${WA}?text=` + encodeURIComponent(`היי, אני צריך משלוח מ${a} ל${b}`);
 
-  const title = `משלוח מ${a} ל${b} — ${nis(s.gross)} | רוקט משלוחים`;
-  const desc = `משלוח מ${a} ל${b}: ${km} ק״מ, ${nis(s.gross)} כולל מע"מ לחבילה קטנה מהיום להיום. מחיר ידוע מראש, נסיעה ישירה, מסירה עם אישור.`;
+  const title = SHOW_PRICES ? `משלוח מ${a} ל${b} — ${nis(s.gross)} | רוקט משלוחים` : `משלוח מ${a} ל${b} מהיום להיום | רוקט משלוחים`;
+  const desc = SHOW_PRICES
+    ? `משלוח מ${a} ל${b}: ${km} ק״מ, ${nis(s.gross)} כולל מע"מ לחבילה קטנה מהיום להיום. מחיר ידוע מראש, נסיעה ישירה, מסירה עם אישור.`
+    : `משלוח מ${a} ל${b}: ${km} ק״מ, נסיעה ישירה מהיום להיום, מסירה עם אישור. שלחו כתובות בוואטסאפ ותקבלו מחיר תוך 2 דקות.`;
 
   const faq = [
     { q: `כמה עולה משלוח מ${a} ל${b}?`,
-      a: `${nis(s.gross)} כולל מע"מ לחבילה קטנה. בינונית ${nis(m.gross)}, גדולה ${nis(l.gross)}. ${
+      a: !SHOW_PRICES ? `המחיר נקבע לפי ${km} ק״מ של נסיעה בפועל וגודל החבילה. שלחו לנו בוואטסאפ את כתובת האיסוף וכתובת המסירה, ותקבלו מחיר מדויק תוך 2 דקות.` : `${nis(s.gross)} כולל מע"מ לחבילה קטנה. בינונית ${nis(m.gross)}, גדולה ${nis(l.gross)}. ${
         minPriced
           ? 'המסלול קצר מהמרחק שממנו מתחיל החיוב לפי קילומטר, ולכן הוא מתומחר במינימום החיוב.'
           : `המחיר מחושב לפי ${km} ק״מ של נסיעה בפועל.`}` },
@@ -1184,7 +1201,7 @@ function renderRoute(a, b, ver) {
     { q: `המחיר זהה גם בכיוון ההפוך?`,
       a: `כן. משלוח מ${b} ל${a} עולה בדיוק אותו דבר — אותו מרחק, אותו מחיר. אין הבדל בין הכיוונים.` },
     { q: `מהיום למחר זול יותר?`,
-      a: `לא, ואנחנו לא גובים תוספת על דחיפות. מהיום להיום ומהיום למחר עולים אותו דבר במסלול הזה: ${nis(s.gross)} לחבילה קטנה.` },
+      a: SHOW_PRICES ? `לא, ואנחנו לא גובים תוספת על דחיפות. מהיום להיום ומהיום למחר עולים אותו דבר במסלול הזה: ${nis(s.gross)} לחבילה קטנה.` : 'לא, ואנחנו לא גובים תוספת על דחיפות. מהיום להיום ומהיום למחר עולים אותו דבר במסלול הזה.' },
   ];
 
   const schema = {
@@ -1194,10 +1211,10 @@ function renderRoute(a, b, ver) {
         name: `משלוח מ${a} ל${b}`, serviceType: 'שליחות בין־עירונית',
         provider: { '@id': SITE + '/#business' }, url, description: desc,
         areaServed: [{ '@type': 'City', name: a }, { '@type': 'City', name: b }],
-        offers: { '@type': 'Offer', priceCurrency: 'ILS', price: String(s.gross),
+        ...(SHOW_PRICES ? { offers: { '@type': 'Offer', priceCurrency: 'ILS', price: String(s.gross),
                   availability: 'https://schema.org/InStock',
                   priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'ILS',
-                    price: String(s.net), valueAddedTaxIncluded: false } } },
+                    price: String(s.net), valueAddedTaxIncluded: false } } } : {}) },
       { '@type': 'FAQPage', '@id': url + '#faq',
         mainEntity: faq.map(f => ({ '@type': 'Question', name: f.q,
           acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
@@ -1227,13 +1244,15 @@ function renderRoute(a, b, ver) {
     <h1 class="city__h1">משלוח מ${esc(a)}<br><em>ל${esc(b)}.</em></h1>
 
     <div class="route__figures">
-      <div><b>${nis(s.gross)}</b><span>חבילה קטנה, כולל מע״מ</span></div>
-      <div><b>${km} ק״מ</b><span>מרחק נסיעה בפועל</span></div>
+${SHOW_PRICES ? `      <div><b>${nis(s.gross)}</b><span>חבילה קטנה, כולל מע״מ</span></div>
+` : ''}      <div><b>${km} ק״מ</b><span>מרחק נסיעה בפועל</span></div>
       <div><b>${driveWindow(km)}</b><span>זמן נסיעה משוער</span></div>
     </div>
 
     <p class="city__lead">
-      ${minPriced
+      ${!SHOW_PRICES
+        ? `נסיעה ישירה של ${km} ק״מ מ${esc(a)} ל${esc(b)}, בלי תחנות ביניים ובלי מרכז מיון. שולחים כתובות בוואטסאפ ומקבלים מחיר תוך 2 דקות, לפני שמתחייבים למשהו.`
+        : minPriced
         ? `המסלול מ${esc(a)} ל${esc(b)} קצר יחסית — ${km} ק״מ — ולכן הוא מתומחר במינימום החיוב ולא לפי קילומטר. <strong>${nis(s.gross)} כולל מע״מ</strong>, בלי קשר לשעה שבה תזמינו.`
         : `נסיעה ישירה של ${km} ק״מ מ${esc(a)} ל${esc(b)}, בלי תחנות ביניים ובלי מרכז מיון. <strong>${nis(s.gross)} כולל מע״מ</strong> לחבילה קטנה — מחיר שאתם יודעים לפני שאתם מתחייבים.`}
     </p>
@@ -1244,7 +1263,7 @@ function renderRoute(a, b, ver) {
       ${SHOW_CALCULATOR ? '<a class="btn btn--ghost btn--lg" href="/#calculator">שנו גודל או יעד במחשבון</a>' : callDuo()}
     </div>
 
-    <section class="city__block">
+${SHOW_PRICES ? `    <section class="city__block">
       <h2>מחירים מלאים למסלול</h2>
       <p class="city__sub">מהיום להיום ומהיום למחר — אותו מחיר. אנחנו לא גובים תוספת על דחיפות.</p>
       <div class="city__scroll">
@@ -1261,7 +1280,7 @@ ${row('גדולה — קרטון גדול או כמה קרטונים', l)}
         המחירים מחושבים לפי מרחק הנסיעה בפועל. שעות לילה, סופי שבוע, המתנה בכתובת
         או טיפול חריג עשויים לשנות אותם — לאישור סופי דברו איתנו.
       </p>
-    </section>
+    </section>` : ''}
 
     <section class="city__block">
       <h2>${esc(routeAngle(a, b, km).h)}</h2>
@@ -1271,7 +1290,7 @@ ${row('גדולה — קרטון גדול או כמה קרטונים', l)}
     <section class="city__block">
       <h2>גם בכיוון ההפוך</h2>
       <p class="city__nb">
-        משלוח מ${esc(b)} ל${esc(a)} עולה בדיוק אותו דבר — ${nis(s.gross)} לחבילה קטנה.
+        משלוח מ${esc(b)} ל${esc(a)} עולה בדיוק אותו דבר${SHOW_PRICES ? ` — ${nis(s.gross)} לחבילה קטנה` : ''}.
         אותו מרחק, אותו מחיר, ואותו שליח מרגע האיסוף ועד המסירה. אם אתם צריכים
         הלוך ושוב באותו יום, אמרו לנו כשאתם מזמינים ונתאם יציאה אחת.
       </p>
@@ -1287,7 +1306,7 @@ ${row('גדולה — קרטון גדול או כמה קרטונים', l)}
 
     <section class="city__end">
       <h2>מוכנים לשלוח?</h2>
-      <p>המחיר כאן הוא המחיר. שלחו הודעה ונצא לדרך — או שנו את הפרטים במחשבון אם המשלוח שונה.</p>
+      <p>${SHOW_PRICES ? 'המחיר כאן הוא המחיר. שלחו הודעה ונצא לדרך — או שנו את הפרטים במחשבון אם המשלוח שונה.' : 'שלחו את הכתובות בוואטסאפ, תקבלו מחיר תוך 2 דקות, ונצא לדרך.'}</p>
       <div class="city__cta">
         <a class="btn btn--wa btn--lg" href="${wa}" target="_blank" rel="noopener">
           <svg width="20" height="20" aria-hidden="true"><use href="#i-whatsapp"></use></svg>הזמינו בוואטסאפ</a>
@@ -1566,4 +1585,24 @@ if (!SHOW_CALCULATOR && !DRY) {
   walk(ROOT);
   if (left.length) { console.error('נשארו קישורים למחשבון ב: ' + left.join(', ')); process.exit(1); }
   console.log('אין קישורים למחשבון באף עמוד.');
+}
+
+/* With prices off, no published page may show a shekel figure. The calculator
+   section on the home page is hidden and computes its own, so it is skipped. */
+if (!SHOW_PRICES && !DRY) {
+  const left = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || ['node_modules', 'dist', 'tools', 'assets'].includes(e.name)) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.html')) {
+        const h = fs.readFileSync(p, 'utf8').replace(/<section class="section calc-section"[\s\S]*?<\/section>/, '');
+        if (/[0-9][0-9,.]*\s?₪|₪\s?[0-9]|"price"\s*:/.test(h)) left.push(path.relative(ROOT, p));
+      }
+    }
+  };
+  walk(ROOT);
+  if (left.length) { console.error('נשארו מחירים ב: ' + left.join(', ')); process.exit(1); }
+  console.log('אין מחירים באף עמוד.');
 }

@@ -1,3 +1,4 @@
+import { SHOW_PRICES } from './flags.mjs';
 /* /business — the landing page for business accounts (חשבון עסקי).
  *
  * WHO IT IS FOR
@@ -167,7 +168,7 @@ export default function renderBusinessLanding(ctx) {
   const row = ([d, route, price], n, anim) => `            <li${anim ? ` class="lp-doc__try-${anim}"` : ''}>
               <span class="lp-doc__n" aria-hidden="true">${n}</span>
               <span class="lp-doc__when"><b>${d}</b></span>
-              <span class="lp-doc__what bz-row"><span>${esc(route)}</span><b class="bz-amt">${nis(price)}</b></span>
+              <span class="lp-doc__what bz-row"><span>${esc(route)}</span>${SHOW_PRICES ? `<b class="bz-amt">${nis(price)}</b>` : ''}</span>
             </li>`;
 
   const card = `      <figure class="lp-doc bz-doc" aria-labelledby="bz-doc-cap">
@@ -196,12 +197,12 @@ ${SAMPLE.live.map((r, i) => row(r, SAMPLE.earlier.length + i + 1, i + 1)).join('
 
           <div class="lp-doc__sign bz-total">
             <span>סה״כ ${SAMPLE.month}: ${rows.length} משלוחים</span>
-            <b>${nis(total)} <small>+ מע״מ</small></b>
-          </div>
+${SHOW_PRICES ? `            <b>${nis(total)} <small>+ מע״מ</small></b>
+` : ''}          </div>
 
           <span class="lp-doc__stamp" aria-hidden="true"><b>תשלום</b><span>אחד בחודש</span></span>
         </div>
-        <figcaption class="lp-doc__cap" id="bz-doc-cap">דוגמה לפירוט חודשי. העסק מודגם, המחירים מתוך המחירון.</figcaption>
+        <figcaption class="lp-doc__cap" id="bz-doc-cap">${SHOW_PRICES ? 'דוגמה לפירוט חודשי. העסק מודגם, המחירים מתוך המחירון.' : 'דוגמה לפירוט חודשי. העסק והמשלוחים מודגמים.'}</figcaption>
       </figure>`;
 
   return shell({ title, desc, url, ver, schema, icons: BUSINESS_ICONS, bodyClass: 'hdr-dark',
